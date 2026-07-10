@@ -75,3 +75,37 @@ def test_run_monitor_stops_immediately_when_phase_is_missing(tmp_path):
 
     assert result["files_total"] == 0
     assert result["prefixes_total"] == 0
+
+
+def test_run_monitor_logs_metrics_error_only_once(tmp_path):
+    phases = iter(["Running", "Running", "Running", "Succeeded"])
+
+    def get_phase():
+        return next(phases)
+
+    def get_metrics():
+        raise RuntimeError("metrics-server unavailable")
+
+    def open_log_lines():
+        return iter([])
+
+    metrics_writer = MetricsCsvWriter(str(tmp_path / "metrics.csv"))
+    events_writer = EventsCsvWriter(str(tmp_path / "events.csv"))
+
+    logged_messages = []
+
+    result = run_monitor(
+        get_phase=get_phase,
+        get_metrics=get_metrics,
+        open_log_lines=open_log_lines,
+        metrics_writer=metrics_writer,
+        events_writer=events_writer,
+        sleep_fn=lambda seconds: None,
+        log_error_fn=logged_messages.append,
+    )
+    metrics_writer.close()
+    events_writer.close()
+
+    assert len(logged_messages) == 1
+    assert logged_messages[0] == "metrics error: metrics-server unavailable"
+    assert result["cpu_stat"].as_dict() == {"min": None, "max": None, "avg": 0}

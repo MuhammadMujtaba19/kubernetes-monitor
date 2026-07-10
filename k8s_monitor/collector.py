@@ -52,6 +52,7 @@ def run_monitor(
     start_time = now_iso_fn()
     start_monotonic = monotonic_fn()
     interrupted = False
+    metrics_error_logged = False
 
     try:
         while True:
@@ -61,7 +62,9 @@ def run_monitor(
             try:
                 metrics = get_metrics()
             except Exception as exc:
-                log_error_fn(f"metrics error: {exc}")
+                if not metrics_error_logged:
+                    log_error_fn(f"metrics error: {exc}")
+                    metrics_error_logged = True
                 metrics = None
             if metrics is not None:
                 cpu_millicores, memory_mib = metrics

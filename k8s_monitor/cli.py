@@ -3,6 +3,8 @@ import os
 import sys
 
 from kubernetes import client, config
+from kubernetes.client.rest import ApiException
+from kubernetes.config import ConfigException
 
 from . import k8s_client
 from .collector import run_monitor
@@ -78,11 +80,11 @@ def run(pod_name, namespace, container_arg, output_dir, core_v1, custom_api, met
 
 def main(argv=None):
     args = parse_args(argv)
-    config.load_kube_config()
-    core_v1 = client.CoreV1Api()
-    custom_api = client.CustomObjectsApi()
     try:
+        config.load_kube_config()
+        core_v1 = client.CoreV1Api()
+        custom_api = client.CustomObjectsApi()
         run(args.pod, args.namespace, args.container, args.output, core_v1, custom_api)
-    except (RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError, ApiException, ConfigException) as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)

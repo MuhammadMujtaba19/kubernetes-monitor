@@ -1,5 +1,10 @@
 from types import SimpleNamespace
 
+import pytest
+from kubernetes.client.rest import ApiException
+from kubernetes.config import ConfigException
+
+import k8s_monitor.cli as cli
 from k8s_monitor.cli import run
 
 
@@ -70,3 +75,35 @@ def test_run_writes_output_files_end_to_end(tmp_path):
         rows = f.read().splitlines()
     assert rows[0] == "timestamp,cpu_millicores,memory_mib"
     assert len(rows) == 2
+
+
+def test_main_prints_clean_error_and_exits_on_config_exception(monkeypatch, capsys, tmp_path):
+    def fake_load_kube_config():
+        raise ConfigException("no kube config found")
+
+    monkeypatch.setattr(cli.config, "load_kube_config", fake_load_kube_config)
+
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(["--pod", "some-pod", "--output", str(tmp_path)])
+
+    assert exc_info.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.err.strip() == "error: no kube config found"
+
+
+def test_main_prints_clean_error_and_exits_on_api_exception(monkeypatch, capsys, tmp_path):
+    class FakeCoreV1RaisesApiException:
+        def read_namespaced_pod(self, name, namespace):
+            raise ApiException(status=403, reason="Forbidden")
+
+    monkeypatch.setattr(cli.config, "load_kube_config", lambda: None)
+    monkeypatch.setattr(cli.client, "CoreV1Api", lambda: FakeCoreV1RaisesApiException())
+    monkeypatch.setattr(cli.client, "CustomObjectsApi", lambda: object())
+
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(["--pod", "some-pod", "--output", str(tmp_path)])
+
+    assert exc_info.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("error: ")
+    assert "403" in captured.err
