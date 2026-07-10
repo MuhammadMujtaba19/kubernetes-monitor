@@ -53,7 +53,7 @@ main thread                          background thread
 wait for pod Running  ------------>  (started once pod is Running)
   |                                   open read_namespaced_pod_log(
   v                                     follow=True, timestamps=True,
-loop every 1s:                          _preload_content=False)
+loop every 15s:                         _preload_content=False)
   - get pod phase                     loop: read next line
   - if terminated/missing:              - parse timestamp prefix
       set stop event, break             - match ReadFiles/ReadPrefixes regex
@@ -148,10 +148,9 @@ the formats seen in one cluster):
 | `cpu_millicores` | int | container CPU usage |
 | `memory_mib` | float | container memory usage |
 
-One row per second while the pod runs (subject to metrics-server's own
-refresh interval — consecutive rows may repeat the same underlying value if
-metrics-server hasn't refreshed yet; this is a known limitation of the
-Metrics API's resolution, not a bug in this tool).
+One row every 15 seconds while the pod runs, matching metrics-server's
+typical refresh interval so samples aren't polled faster than the
+underlying data actually changes.
 
 ### `events.csv`
 
